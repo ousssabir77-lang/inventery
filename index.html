@@ -273,12 +273,13 @@ ar:{
   today_consumption:"استهلاك اليوم من الخزينة", consumption_pct:"نسبة الاستهلاك اليومي من الخزينة",
   total_consumed:"إجمالي المستهلك", total_funded:"إجمالي ما تم إيداعه", fund_empty_warning:"رصيد الخزينة منخفض أو منتهٍ",
   retry:"إعادة المحاولة",
+  purchases_log_title:"سجل المشتريات اليومية", price_col:"الثمن (درهم)", daily_total:"المجموع اليومي (درهم)",
   select_item:"اختر سلعة", no_items_yet:"لا توجد سلع بعد، أضفها من صفحة السلع أولاً",
   history_title:"سجل الأيام", search_ph:"ابحث بالتاريخ أو الملاحظة...", export_csv:"تصدير CSV",
   export_pdf:"تصدير PDF", col_date:"التاريخ", col_income:"الدخل", col_expenses:"المصاريف",
   col_net:"الصافي", col_margin:"الهامش", col_actions:"إجراءات", edit:"تعديل", delete:"حذف",
   confirm_delete:"هل أنت متأكد من الحذف؟", no_entries:"لا توجد إدخالات مسجلة بعد",
-  catalog_title:"كتالوج السلع", add_item:"إضافة سلعة جديدة", item_name:"اسم السلعة", category:"الفئة (اختياري)",
+  catalog_title:"كتالوج السلع", add_item:"إضافة سلعة جديدة", item_name:"اسم السلعة", category:"الفئة / المجموعة (اختياري) — مثال: تنظيف",
   price_history:"سجل الأسعار", no_price_history:"لا يوجد سجل أسعار بعد", item_saved:"تم حفظ السلعة",
   no_catalog:"لا توجد سلع في الكتالوج. أضف أول سلعة للبدء.",
   suppliers_title:"دفتر الموردين", add_supplier:"إضافة مورّد", supplier_name:"الاسم", phone:"رقم الهاتف",
@@ -326,12 +327,13 @@ fr:{
   today_consumption:"Consommation du jour", consumption_pct:"% de la caisse consommé aujourd'hui",
   total_consumed:"Total consommé", total_funded:"Total déposé", fund_empty_warning:"Solde de la caisse faible ou épuisé",
   retry:"Réessayer",
+  purchases_log_title:"Journal des achats quotidiens", price_col:"Prix (DH)", daily_total:"Total du jour (DH)",
   select_item:"Choisir un article", no_items_yet:"Aucun article. Ajoutez-en d'abord depuis la page Articles",
   history_title:"Historique", search_ph:"Rechercher par date ou note...", export_csv:"Exporter CSV",
   export_pdf:"Exporter PDF", col_date:"Date", col_income:"Revenu", col_expenses:"Dépenses",
   col_net:"Net", col_margin:"Marge", col_actions:"Actions", edit:"Modifier", delete:"Supprimer",
   confirm_delete:"Confirmer la suppression ?", no_entries:"Aucune saisie enregistrée",
-  catalog_title:"Catalogue d'articles", add_item:"Ajouter un article", item_name:"Nom de l'article", category:"Catégorie (optionnel)",
+  catalog_title:"Catalogue d'articles", add_item:"Ajouter un article", item_name:"Nom de l'article", category:"Catégorie / groupe (optionnel) — ex : nettoyage",
   price_history:"Historique des prix", no_price_history:"Aucun historique de prix", item_saved:"Article enregistré",
   no_catalog:"Aucun article. Ajoutez le premier pour commencer.",
   suppliers_title:"Carnet de fournisseurs", add_supplier:"Ajouter un fournisseur", supplier_name:"Nom", phone:"Téléphone",
@@ -379,12 +381,13 @@ en:{
   today_consumption:"Today's consumption", consumption_pct:"% of fund consumed today",
   total_consumed:"Total consumed", total_funded:"Total funded", fund_empty_warning:"Fund balance is low or depleted",
   retry:"Retry",
+  purchases_log_title:"Daily purchases log", price_col:"Price (DH)", daily_total:"Daily total (DH)",
   select_item:"Select item", no_items_yet:"No items yet, add them from the Items page first",
   history_title:"Daily log", search_ph:"Search by date or note...", export_csv:"Export CSV",
   export_pdf:"Export PDF", col_date:"Date", col_income:"Income", col_expenses:"Expenses",
   col_net:"Net", col_margin:"Margin", col_actions:"Actions", edit:"Edit", delete:"Delete",
   confirm_delete:"Are you sure you want to delete this?", no_entries:"No entries recorded yet",
-  catalog_title:"Item catalog", add_item:"Add new item", item_name:"Item name", category:"Category (optional)",
+  catalog_title:"Item catalog", add_item:"Add new item", item_name:"Item name", category:"Category / group (optional) — e.g. cleaning",
   price_history:"Price history", no_price_history:"No price history yet", item_saved:"Item saved",
   no_catalog:"No items in the catalog. Add your first item to get started.",
   suppliers_title:"Supplier directory", add_supplier:"Add supplier", supplier_name:"Name", phone:"Phone",
@@ -580,6 +583,13 @@ function fmtMoney(n){
 function fmtDate(d){
   const dt = new Date(d+'T00:00:00');
   return dt.toLocaleDateString(state.lang==='ar'?'ar-MA':(state.lang==='fr'?'fr-FR':'en-US'),{year:'numeric',month:'short',day:'numeric'});
+}
+function fmtDateShort(d){
+  // DD/MM/YYYY — same spirit as the day/month format from the user's template,
+  // with the year kept to avoid collisions across different years/months.
+  const parts = (d||'').split('-'); // YYYY-MM-DD
+  if(parts.length!==3) return d;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 function todayStr(){ const d=new Date(); return d.toISOString().slice(0,10); }
 function entryExpenseTotal(e){ return (e.expenses||[]).reduce((s,x)=>s+ (x.amount||0),0); }
@@ -1089,16 +1099,50 @@ function renderHistory(){
   main.querySelectorAll('.e-edit').forEach(b=> b.onclick=()=>{ resetEntryDraft(); state.editingEntryId=b.dataset.id; state.view='entry'; render(); });
   main.querySelectorAll('.e-del').forEach(b=> b.onclick=()=>{ if(confirm(t('confirm_delete'))){ state.entries = state.entries.filter(e=>e.id!==b.dataset.id); persistEntries(); renderHistory(); } });
 }
+function csvField(v){
+  const s = (v===null||v===undefined) ? '' : String(v);
+  if(/[",\n]/.test(s)) return '"'+s.replace(/"/g,'""')+'"';
+  return s;
+}
 function exportCSV(){
-  const rows = sortedEntries();
-  let csv = [t('col_date'),t('col_income'),t('col_expenses'),t('col_net'),t('note')].join(',')+'\n';
-  rows.forEach(e=>{
-    csv += [e.date, e.income, entryExpenseTotal(e), entryNet(e), '"'+(e.note||'').replace(/"/g,'""')+'"'].join(',')+'\n';
+  // Pivoted "daily purchases log" layout: one column-pair (quantity + price) per
+  // catalog item — new items appear automatically as soon as they're added to
+  // the catalog — one row per day that has an entry, grouped by each item's
+  // category/group name.
+  const rows = sortedEntries().slice().reverse(); // chronological order
+  const items = state.catalog; // every catalog item, even ones never purchased yet
+
+  const groupRow = [t('date')];
+  const nameRow = [''];
+  const subRow = [''];
+  items.forEach(it=>{
+    groupRow.push(csvField(it.category||''), '');
+    nameRow.push(csvField(it.name), '');
+    subRow.push(t('qty'), t('price_col'));
   });
-  const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  groupRow.push('');
+  nameRow.push(t('daily_total'));
+  subRow.push('');
+
+  let csv = 'getrank — ' + t('purchases_log_title') + '\n';
+  csv += groupRow.join(',') + '\n';
+  csv += nameRow.join(',') + '\n';
+  csv += subRow.join(',') + '\n';
+
+  rows.forEach(e=>{
+    const line = [fmtDateShort(e.date)];
+    items.forEach(it=>{
+      const match = (e.expenses||[]).find(l=>l.itemId===it.id);
+      line.push(match? match.qty : '', match? match.amount : '');
+    });
+    line.push(entryExpenseTotal(e));
+    csv += line.map(csvField).join(',') + '\n';
+  });
+
+  const blob = new Blob(["\uFEFF"+csv],{type:'text/csv;charset=utf-8;'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `getrank-${todayStr()}.csv`;
+  a.download = `getrank-purchases-${todayStr()}.csv`;
   a.click();
 }
 function getPrintTarget(){
@@ -1118,6 +1162,7 @@ function exportDailyPDF(entryId){
   const net = entryNet(e);
   const dir = I18N[state.lang].dir;
   const target = getPrintTarget();
+  const hasItems = e.expenses && e.expenses.length>0;
   target.innerHTML = `
     <div dir="${dir}" style="padding:24px;font-family:Cairo,sans-serif;color:#2A1D12;max-width:720px;margin:0 auto;">
       <div style="display:flex;align-items:center;gap:12px;border-bottom:3px solid #B5702A;padding-bottom:14px;margin-bottom:18px;">
@@ -1141,36 +1186,70 @@ function exportDailyPDF(entryId){
           <div style="font-size:.75rem;color:#7C6A57;margin-bottom:4px;">${t('net_after_items')}</div>
           <div style="font-size:1.15rem;font-weight:800;color:${net<0?'#B5432F':'#3E8A55'};">${fmtMoney(net)}</div>
         </div>
+        <div style="flex:1;min-width:150px;background:#F3EBDD;border-radius:10px;padding:12px 14px;">
+          <div style="font-size:.75rem;color:#7C6A57;margin-bottom:4px;">${t('expense_pct_label')}</div>
+          <div style="font-size:1.15rem;font-weight:800;">${e.income>0? (exp/e.income*100).toFixed(1):'0'}%</div>
+        </div>
       </div>
 
-      <h3 style="font-size:1rem;margin-bottom:10px;">${t('items_bought')}</h3>
-      ${(e.expenses&&e.expenses.length)? `
-      <table style="border-collapse:collapse;width:100%;font-size:.85rem;">
-        <thead>
-          <tr style="background:#B5702A;color:#fff;">
-            <th style="padding:8px 10px;text-align:${dir==='rtl'?'right':'left'};">${t('item')}</th>
-            <th style="padding:8px 10px;text-align:${dir==='rtl'?'right':'left'};">${t('qty')}</th>
-            <th style="padding:8px 10px;text-align:${dir==='rtl'?'right':'left'};">${t('amount')}</th>
-          </tr>
-        </thead>
-        <tbody>${e.expenses.map((l,i)=>`<tr style="background:${i%2? '#FBF7F0':'#fff'};">
-            <td style="padding:8px 10px;border-bottom:1px solid #E4D8C4;">${escapeHtml(l.name)}</td>
-            <td style="padding:8px 10px;border-bottom:1px solid #E4D8C4;">${l.qty} ${t(l.unit||'unit_pcs')}</td>
-            <td style="padding:8px 10px;border-bottom:1px solid #E4D8C4;font-weight:700;">${fmtMoney(l.amount)}</td>
-          </tr>`).join('')}</tbody>
-      </table>` : `<p style="color:#7C6A57;">${t('no_items_today')}</p>`}
+      ${hasItems? `
+      <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-bottom:16px;">
+        <div style="flex:1;min-width:260px;">
+          <h3 style="font-size:1rem;margin-bottom:10px;">${t('items_bought')}</h3>
+          <table style="border-collapse:collapse;width:100%;font-size:.85rem;">
+            <thead>
+              <tr style="background:#B5702A;color:#fff;">
+                <th style="padding:8px 10px;text-align:${dir==='rtl'?'right':'left'};">${t('item')}</th>
+                <th style="padding:8px 10px;text-align:${dir==='rtl'?'right':'left'};">${t('qty')}</th>
+                <th style="padding:8px 10px;text-align:${dir==='rtl'?'right':'left'};">${t('amount')}</th>
+              </tr>
+            </thead>
+            <tbody>${e.expenses.map((l,i)=>`<tr style="background:${i%2? '#FBF7F0':'#fff'};">
+                <td style="padding:8px 10px;border-bottom:1px solid #E4D8C4;">${escapeHtml(l.name)}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #E4D8C4;">${l.qty} ${t(l.unit||'unit_pcs')}</td>
+                <td style="padding:8px 10px;border-bottom:1px solid #E4D8C4;font-weight:700;">${fmtMoney(l.amount)}</td>
+              </tr>`).join('')}</tbody>
+          </table>
+        </div>
+        <div style="width:220px;">
+          <h3 style="font-size:1rem;margin-bottom:10px;">${t('expense_breakdown')}</h3>
+          <canvas id="print-chart-pie" width="220" height="220"></canvas>
+        </div>
+      </div>` : `<p style="color:#7C6A57;">${t('no_items_today')}</p>`}
       ${e.note? `<p style="margin-top:16px;padding:10px 14px;background:#F3EBDD;border-radius:8px;"><b>${t('note')}:</b> ${escapeHtml(e.note)}</p>`:''}
       <p style="margin-top:24px;color:#B0A28F;font-size:.72rem;text-align:center;">getrank — ${t('generated_on')} ${fmtDate(todayStr())}</p>
     </div>`;
-  window.print();
+
+  const doPrint = ()=>{
+    if(hasItems && typeof Chart!=='undefined'){
+      const byItem = {};
+      e.expenses.forEach(l=>{ byItem[l.name]=(byItem[l.name]||0)+l.amount; });
+      const entries2 = Object.entries(byItem);
+      const ctx = document.getElementById('print-chart-pie');
+      if(ctx){
+        new Chart(ctx, {
+          type:'doughnut',
+          data:{ labels: entries2.map(x=>x[0]), datasets:[{ data: entries2.map(x=>x[1]), backgroundColor:['#B5702A','#5E7847','#3E6C8E','#B5432F','#C9A24A','#8FA06E'] }] },
+          options:{ responsive:false, animation:false, plugins:{legend:{position:'bottom', labels:{font:{size:9}}}} }
+        });
+      }
+    }
+    setTimeout(()=>window.print(), hasItems? 150:0);
+  };
+  if(hasItems && typeof Chart==='undefined'){ chartJsPromise.then(doPrint); } else { doPrint(); }
 }
 function exportPDF(){
   const rows = sortedEntries();
   const totalIncome = rows.reduce((s,e)=>s+(e.income||0),0);
   const totalExp = rows.reduce((s,e)=>s+entryExpenseTotal(e),0);
   const netAll = totalIncome-totalExp;
+  const margin = totalIncome>0? (netAll/totalIncome*100) : 0;
+  const avgDaily = rows.length? netAll/rows.length : 0;
+  let best=null, worst=null;
+  rows.forEach(e=>{ const n=entryNet(e); if(!best||n>entryNet(best)) best=e; if(!worst||n<entryNet(worst)) worst=e; });
   const dir = I18N[state.lang].dir;
   const target = getPrintTarget();
+  const chronological = [...rows].reverse();
   target.innerHTML = `
     <div dir="${dir}" style="padding:24px;font-family:Cairo,sans-serif;color:#2A1D12;max-width:820px;margin:0 auto;">
       <div style="display:flex;align-items:center;gap:12px;border-bottom:3px solid #B5702A;padding-bottom:14px;margin-bottom:18px;">
@@ -1180,7 +1259,7 @@ function exportPDF(){
           <div style="color:#7C6A57;font-size:.85rem;">${t('monthly_report')} — ${t('generated_on')} ${fmtDate(todayStr())}</div>
         </div>
       </div>
-      <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
+      <div style="display:flex;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
         <div style="flex:1;min-width:140px;background:#F3EBDD;border-radius:10px;padding:12px 14px;">
           <div style="font-size:.72rem;color:#7C6A57;margin-bottom:4px;">${t('total_income_period')}</div>
           <div style="font-size:1.1rem;font-weight:800;">${fmtMoney(totalIncome)}</div>
@@ -1198,6 +1277,28 @@ function exportPDF(){
           <div style="font-size:1.1rem;font-weight:800;">${rows.length}</div>
         </div>
       </div>
+      <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:140px;background:#F3EBDD;border-radius:10px;padding:12px 14px;">
+          <div style="font-size:.72rem;color:#7C6A57;margin-bottom:4px;">${t('profit_margin')}</div>
+          <div style="font-size:1.05rem;font-weight:800;">${margin.toFixed(1)}%</div>
+        </div>
+        <div style="flex:1;min-width:140px;background:#F3EBDD;border-radius:10px;padding:12px 14px;">
+          <div style="font-size:.72rem;color:#7C6A57;margin-bottom:4px;">${t('avg_daily')}</div>
+          <div style="font-size:1.05rem;font-weight:800;">${fmtMoney(avgDaily)}</div>
+        </div>
+        <div style="flex:1;min-width:140px;background:#F3EBDD;border-radius:10px;padding:12px 14px;">
+          <div style="font-size:.72rem;color:#7C6A57;margin-bottom:4px;">${t('best_day')}</div>
+          <div style="font-size:.95rem;font-weight:800;">${best? fmtDate(best.date)+' — '+fmtMoney(entryNet(best)) : t('none')}</div>
+        </div>
+        <div style="flex:1;min-width:140px;background:#F3EBDD;border-radius:10px;padding:12px 14px;">
+          <div style="font-size:.72rem;color:#7C6A57;margin-bottom:4px;">${t('worst_day')}</div>
+          <div style="font-size:.95rem;font-weight:800;">${worst? fmtDate(worst.date)+' — '+fmtMoney(entryNet(worst)) : t('none')}</div>
+        </div>
+      </div>
+
+      ${rows.length? `<h3 style="font-size:1rem;margin-bottom:10px;">${t('net_over_time')}</h3>
+      <div style="margin-bottom:20px;"><canvas id="print-chart-net" width="760" height="220"></canvas></div>` : ''}
+
       <table style="border-collapse:collapse;width:100%;font-size:.85rem;">
         <thead>
           <tr style="background:#B5702A;color:#fff;">
@@ -1218,7 +1319,21 @@ function exportPDF(){
       </table>
       <p style="margin-top:20px;color:#B0A28F;font-size:.72rem;text-align:center;">getrank</p>
     </div>`;
-  window.print();
+
+  const doPrint = ()=>{
+    if(rows.length && typeof Chart!=='undefined'){
+      const ctx = document.getElementById('print-chart-net');
+      if(ctx){
+        new Chart(ctx, {
+          type:'line',
+          data:{ labels: chronological.map(e=>fmtDate(e.date)), datasets:[{ label:t('net_over_time'), data: chronological.map(e=>entryNet(e)), borderColor:'#B5702A', backgroundColor:'transparent', tension:.3, pointRadius:2 }] },
+          options:{ responsive:false, animation:false, plugins:{legend:{display:false}}, scales:{ x:{ticks:{font:{size:9}}}, y:{ticks:{font:{size:9}}} } }
+        });
+      }
+    }
+    setTimeout(()=>window.print(), rows.length? 150:0);
+  };
+  if(rows.length && typeof Chart==='undefined'){ chartJsPromise.then(doPrint); } else { doPrint(); }
 }
 
 /* ---------------- Catalog ---------------- */
@@ -1232,17 +1347,27 @@ function unitAbbrev(unit){
 }
 function renderCatalog(){
   const main = document.getElementById('main');
+  const groups = {};
+  state.catalog.forEach(c=>{ const g = c.category||''; groups[g]=groups[g]||[]; groups[g].push(c); });
+  const groupNames = Object.keys(groups).sort((a,b)=> a===''? 1 : b===''? -1 : a.localeCompare(b));
+  function cardFor(c){
+    return `<div class="card">
+        <div class="card-title">${escapeHtml(c.name)} <span class="row-actions"><button class="icon-btn c-edit" data-id="${c.id}">&#9998;</button><button class="icon-btn c-del" data-id="${c.id}">&#128465;</button></span></div>
+        <span class="tag">${unitLabel(c.unit)}</span>
+        <p class="stat-sub" style="margin-top:10px;">${t('price_history')}</p>
+        ${(c.priceHistory&&c.priceHistory.length)? `<p style="font-size:.8rem;">${c.priceHistory.slice(-3).reverse().map(p=>`${fmtDate(p.date)}: ${fmtMoney(p.price)}`).join(' · ')}</p>` : `<p class="stat-sub">${t('no_price_history')}</p>`}
+      </div>`;
+  }
   main.innerHTML = `
     <div class="topbar"><h2>${t('catalog_title')}</h2>
       <div class="topbar-actions"><button class="btn" id="add-item-btn">+ ${t('add_item')}</button></div>
     </div>
-    ${state.catalog.length? `<div class="grid grid-3">${state.catalog.map(c=>`
-      <div class="card">
-        <div class="card-title">${escapeHtml(c.name)} <span class="row-actions"><button class="icon-btn c-edit" data-id="${c.id}">&#9998;</button><button class="icon-btn c-del" data-id="${c.id}">&#128465;</button></span></div>
-        <span class="tag">${unitLabel(c.unit)}</span>${c.category? ` <span class="tag">${escapeHtml(c.category)}</span>`:''}
-        <p class="stat-sub" style="margin-top:10px;">${t('price_history')}</p>
-        ${(c.priceHistory&&c.priceHistory.length)? `<p style="font-size:.8rem;">${c.priceHistory.slice(-3).reverse().map(p=>`${fmtDate(p.date)}: ${fmtMoney(p.price)}`).join(' · ')}</p>` : `<p class="stat-sub">${t('no_price_history')}</p>`}
-      </div>`).join('')}</div>` : `<div class="card empty-state">${t('no_catalog')}</div>`}
+    ${state.catalog.length? groupNames.map(g=>`
+      <div style="margin-bottom:22px;">
+        ${g? `<h3 style="font-size:.95rem;margin-bottom:10px;color:var(--accent);">&#128230; ${escapeHtml(g)}</h3>` : (groupNames.length>1? `<h3 style="font-size:.95rem;margin-bottom:10px;color:var(--text-muted);">${t('none')}</h3>` : '')}
+        <div class="grid grid-3">${groups[g].map(cardFor).join('')}</div>
+      </div>
+    `).join('') : `<div class="card empty-state">${t('no_catalog')}</div>`}
   `;
   document.getElementById('add-item-btn').onclick=()=>openItemModal(null);
   main.querySelectorAll('.c-edit').forEach(b=> b.onclick=()=>openItemModal(state.catalog.find(c=>c.id===b.dataset.id)));
