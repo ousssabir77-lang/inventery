@@ -2591,7 +2591,7 @@ setInterval(()=>{
 
   async function sendOrder(table, items){
     const res = await fetch("https://ntfy.sh/cafe-orders-0e84c694bd2bca4e", {method:"POST", body:JSON.stringify({table, items})});
-    if(!res.ok) throw new Error("Order was not sent");
+    if(!res.ok) throw new Error("HTTP " + res.status);
   }
   function change(item, d){
     if(sending) return;
@@ -2642,7 +2642,7 @@ setInterval(()=>{
     try{
       await sendOrder(table, [...basket.values()].map(e => e.qty + "x " + slipName(e.item.name)));
       basket.clear(); showToast(L().sent);
-    }catch(e){ showToast(L().fail); }
+    }catch(e){ alert(L().fail + "\n" + e.name + ": " + e.message); }
     sending = false; draw();
   };
   new MutationObserver(decorate).observe(el("itemsGrid"), {childList:true});
