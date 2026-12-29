@@ -2603,7 +2603,13 @@ setInterval(()=>{
   };
   const keep = list => { try{ localStorage.setItem(WAIT_KEY, JSON.stringify(list)); }catch(e){} };
   async function post(data){
-    const res = await fetch("/api/order", {method:"POST", body:JSON.stringify(data)});
+    const body = JSON.stringify(data);
+    // Straight to the shop first; the Netlify function is only the backup
+    try{
+      const direct = await fetch("https://ntfy.sh/cafe-orders-0e84c694bd2bca4e", {method:"POST", body});
+      if(direct.ok) return;
+    }catch(e){}
+    const res = await fetch("/api/order", {method:"POST", body});
     if(!res.ok) throw new Error("HTTP " + res.status);
   }
   async function sendOrder(table, items){
