@@ -2589,10 +2589,65 @@ setInterval(()=>{
   const L = () => TXT[currLang] || TXT.fr;
   const slipName = n => typeof n === "string" ? n : (n.fr || n.en || n.ar || "");
 
-  async function sendOrder(table, items){
-    const res = await fetch("/api/order", {method:"POST", body:JSON.stringify({table, items})});
+  // Order confirmation: the shop asks on a private reply channel, the customer answers
+  const ASK = {
+    ar:{q:"هل تود تأكيد الطلبية؟",yes:"نعم، أؤكد",no:"لا، إلغاء",err:"تعذّر الإرسال، حاول مرة أخرى"},
+    fr:{q:"Voulez-vous confirmer la commande ?",yes:"Oui, confirmer",no:"Non, annuler",err:"Échec de l’envoi, réessayez"},
+    en:{q:"Do you want to confirm your order?",yes:"Yes, confirm",no:"No, cancel",err:"Not sent, please try again"}
+  };
+  const WAIT_KEY = "cafeOrders";
+  const sources = new Map();
+  const waiting = () => {
+    try{ return JSON.parse(localStorage.getItem(WAIT_KEY) || "[]").filter(o => Date.now() - o.time < 3*3600*1000); }
+    catch(e){ return []; }
+  };
+  const keep = list => { try{ localStorage.setItem(WAIT_KEY, JSON.stringify(list)); }catch(e){} };
+  async function post(data){
+    const res = await fetch("/api/order", {method:"POST", body:JSON.stringify(data)});
     if(!res.ok) throw new Error("HTTP " + res.status);
   }
+  async function sendOrder(table, items){
+    const bytes = crypto.getRandomValues(new Uint8Array(12));
+    const reply = "cafe-reply-" + Array.from(bytes, b => b.toString(16).padStart(2,"0")).join("");
+    await post({table, items, lang:currLang, reply});
+    keep([...waiting(), {reply, time:Date.now()}]);
+    watch(reply);
+  }
+  function watch(reply){
+    if(sources.has(reply)) return;
+    const src = new EventSource("https://ntfy.sh/" + reply + "/sse?since=all");
+    sources.set(reply, src);
+    src.onmessage = ev => {
+      try{ if(JSON.parse(JSON.parse(ev.data).message).type === "confirm") ask(reply); }catch(e){}
+    };
+  }
+  function ask(reply){
+    if(document.getElementById("obAsk-" + reply)) return;
+    const a = ASK[currLang] || ASK.fr;
+    const back = document.createElement("div");
+    back.id = "obAsk-" + reply;
+    back.dir = currLang === "ar" ? "rtl" : "ltr";
+    back.style.cssText = "position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7)";
+    const box = document.createElement("div");
+    box.style.cssText = "width:85%;max-width:340px;padding:22px;border-radius:20px;background:#1e1713;color:#f4ead9;text-align:center;font-family:'Tajawal',sans-serif";
+    const q = document.createElement("p"); q.textContent = a.q;
+    q.style.cssText = "font-size:1.25rem;font-weight:900;margin-bottom:16px";
+    const answer = async yes => {
+      box.querySelectorAll("button").forEach(x => x.disabled = true);
+      try{
+        await post({type:"answer", reply, yes});
+        sources.get(reply)?.close();
+        keep(waiting().filter(o => o.reply !== reply));
+        back.remove();
+      }catch(e){ box.querySelectorAll("button").forEach(x => x.disabled = false); alert(a.err); }
+    };
+    const yesBtn = button(a.yes, ()=>answer(true)); yesBtn.className = "ob-add";
+    const noBtn = button(a.no, ()=>answer(false)); noBtn.className = "ob-add";
+    noBtn.style.cssText = "background:#a3231f;margin-top:10px";
+    box.append(q, yesBtn, noBtn); back.append(box); document.body.append(back);
+    navigator.vibrate?.(300);
+  }
+  waiting().forEach(o => watch(o.reply));
   function change(item, d){
     if(sending) return;
     const e = basket.get(item.id) || {item, qty:0};
