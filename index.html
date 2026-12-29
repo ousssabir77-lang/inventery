@@ -2590,7 +2590,7 @@ setInterval(()=>{
   const slipName = n => typeof n === "string" ? n : (n.fr || n.en || n.ar || "");
 
   async function sendOrder(table, items){
-    const res = await fetch("https://ntfy.sh/cafe-orders-0e84c694bd2bca4e", {method:"POST", body:JSON.stringify({table, items})});
+    const res = await fetch("/api/order", {method:"POST", body:JSON.stringify({table, items})});
     if(!res.ok) throw new Error("HTTP " + res.status);
   }
   function change(item, d){
